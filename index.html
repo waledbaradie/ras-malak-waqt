@@ -95,6 +95,17 @@ input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-m
 .settings h3{font-size:12px;color:var(--muted);margin:0 0 10px;font-weight:600;letter-spacing:.4px}
 .seg{display:flex;gap:8px}
 .seg .chip{flex:1;padding:10px;text-align:center}
+.splash{position:fixed;inset:0;z-index:100;display:grid;place-items:center;align-content:center;gap:18px;
+  background:radial-gradient(700px 400px at 50% 0%,color-mix(in srgb,var(--accent) 18%,transparent),transparent 65%),var(--bg);
+  text-align:center;padding:26px;transition:opacity .6s ease;direction:rtl}
+.splash.hide{opacity:0;pointer-events:none}
+.splash-logo{width:84px;height:84px;border-radius:24px;display:grid;place-items:center;font-size:44px;
+  background:linear-gradient(145deg,var(--accent),color-mix(in srgb,var(--accent) 45%,#000));
+  box-shadow:0 14px 40px color-mix(in srgb,var(--accent) 35%,transparent)}
+.splash-text{font-size:clamp(22px,5vw,40px);font-weight:800;line-height:1.6;color:var(--text);max-width:760px;min-height:1.6em}
+.splash-text .cursor{color:var(--accent);animation:blink 1s steps(1) infinite}
+.splash-sub{color:var(--muted);font-size:13px;font-weight:300}
+@keyframes blink{50%{opacity:0}}
 input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer}
 .switch{display:flex;align-items:center;gap:9px;cursor:pointer;font-size:13px;color:var(--text);margin-top:10px}
 .switch input{accent-color:var(--accent);width:17px;height:17px;cursor:pointer}
@@ -158,6 +169,11 @@ input,select,button,textarea{font-family:inherit}
 </style>
 </head>
 <body>
+<div id="splash" class="splash">
+  <div class="splash-logo">⏳</div>
+  <div class="splash-text"><span id="splashTyped"></span><span class="cursor">|</span></div>
+  <div class="splash-sub">رأس مالك وقت — نظّم مواعيدك ولا تفوّت لحظة</div>
+</div>
 <div class="app">
   <header>
     <div class="brand">
@@ -174,7 +190,6 @@ input,select,button,textarea{font-family:inherit}
     <div class="hdr-actions">
       <button class="icon-btn" id="themeBtn" title="تبديل المظهر">☀️</button>
       <button class="icon-btn" id="muteBtn" title="كتم جميع المنبهات">🔊</button>
-      <button class="icon-btn" id="notifBtn" title="تفعيل إشعارات المتصفح">🔕</button>
     </div>
   </header>
 
@@ -193,8 +208,8 @@ input,select,button,textarea{font-family:inherit}
           <input type="text" id="title" placeholder="مثال: اجتماع العمل" autocomplete="off" />
         </div>
         <div class="field">
-          <label for="timeInput">الوقت</label>
-          <input type="time" id="timeInput" />
+          <label for="timeInput">الوقت (نظام 24 ساعة)</label>
+          <input type="text" id="timeInput" inputmode="numeric" placeholder="مثال: 14:30" maxlength="5" autocomplete="off" />
         </div>
         <div class="field">
           <label>نوع الموعد</label>
@@ -252,8 +267,7 @@ input,select,button,textarea{font-family:inherit}
       <label class="switch"><input type="checkbox" id="darkToggle" /> الوضع الليلي</label>
     </div>
     <div>
-      <h3>🔔 الإشعارات</h3>
-      <button class="btn ghost wide" id="notifBtn2">تفعيل إشعارات المتصفح</button>
+      <h3>🔔 المنبهات</h3>
       <label class="switch"><input type="checkbox" id="muteToggle" /> 🔇 كتم جميع المنبهات</label>
       <button class="btn ghost wide" id="clearAll" style="margin-top:8px;color:var(--danger)">حذف كل المواعيد</button>
     </div>
@@ -358,7 +372,6 @@ function trigger(apt, force){
   $('#alarm').classList.remove('hidden');
   ac();
   playLoop(apt.tone||'bell');
-  notify(apt);
 }
 function playLoop(tone){
   if(!ring.apt) return;
@@ -376,12 +389,6 @@ function endAlarm(){
   const n=queue.shift();
   if(n) setTimeout(()=>trigger(n),450);
 }
-function notify(a){
-  if('Notification' in window && Notification.permission==='granted'){
-    try{ new Notification('⏰ '+a.title,{body:fmt(a.time)+' — رأس مالك وقت'}) }catch(e){}
-  }
-}
-
 /* ---------- أدوات ---------- */
 function fmt(t){
   let [h,m]=t.split(':').map(Number);
@@ -529,19 +536,6 @@ function applyTheme(){
   document.body.classList.toggle('light',!settings.dark);
   $('#themeBtn').textContent=settings.dark?'☀️':'🌙';
 }
-function updNotif(){
-  const on='Notification' in window && Notification.permission==='granted';
-  $('#notifBtn').textContent=on?'🔔':'🔕';
-}
-async function askNotif(){
-  if(!('Notification' in window)) return toast('المتصفح لا يدعم الإشعارات');
-  if(Notification.permission==='granted') return toast('الإشعارات مفعّلة ✓');
-  try{
-    const p=await Notification.requestPermission();
-    toast(p==='granted'?'تم تفعيل الإشعارات ✓':'لم يتم السماح بالإشعارات');
-    updNotif();
-  }catch(e){ toast('تعذر تفعيل الإشعارات') }
-}
 
 /* ---------- المؤقت ---------- */
 function tick(){
@@ -604,9 +598,11 @@ $('#setColors').addEventListener('click',e=>{
 });
 $('#aptForm').addEventListener('submit',e=>{
   e.preventDefault();
-  const title=$('#title').value.trim(), time=$('#timeInput').value;
+  const title=$('#title').value.trim();
+  const tm=$('#timeInput').value.trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
   if(!title) return toast('اكتب اسم الموعد');
-  if(!time) return toast('اختر وقت الموعد');
+  if(!tm) return toast('اكتب الوقت بنظام 24 ساعة مثل 14:30');
+  const time=pad(+tm[1])+':'+tm[2];
   if(entryMode==='once'){
     const date=$('#dateInput').value;
     if(!date) return toast('اختر تاريخ الموعد');
@@ -677,8 +673,6 @@ $('#darkToggle').addEventListener('change',e=>{
 $('#vol').addEventListener('input',e=>{
   settings.volume=+e.target.value; save();
 });
-$('#notifBtn').addEventListener('click',askNotif);
-$('#notifBtn2').addEventListener('click',askNotif);
 $('#clearAll').addEventListener('click',()=>{
   if(!appts.length) return;
   if(clearPending){
@@ -691,6 +685,28 @@ $('#clearAll').addEventListener('click',()=>{
   }
 });
 document.addEventListener('click',()=>{ if(!AC) ac(); },{once:true});
+
+/* ---------- شاشة الترحيب ---------- */
+function startSplash(){
+  const splash=$('#splash'), el=$('#splashTyped');
+  if(!splash) return;
+  const phrase='راس مالك وقتك فلا تضيع راس مالك';
+  let i=0, done=false;
+  function finish(){
+    if(done) return; done=true;
+    splash.classList.add('hide');
+    setTimeout(()=>splash.remove(),700);
+  }
+  splash.addEventListener('click',finish);
+  function type(){
+    if(!document.body.contains(splash)) return;
+    if(i>=phrase.length){ setTimeout(finish,1300); return; }
+    el.textContent=phrase.slice(0,++i);
+    try{ ac(); note(950+Math.random()*550,0,0.025,'square',0.06); }catch(e){}
+    setTimeout(type,80);
+  }
+  setTimeout(type,300);
+}
 
 /* ---------- التشغيل ---------- */
 (function boot(){
@@ -710,9 +726,9 @@ document.addEventListener('click',()=>{ if(!AC) ac(); },{once:true});
   $('#tone').value=TONES[settings.tone]?settings.tone:'bell';
   $('#vol').value=settings.volume;
   $('#darkToggle').checked=settings.dark;
-  renderDays(); renderColors(); applyTheme(); updNotif(); syncMute(); render();
+  renderDays(); renderColors(); applyTheme(); syncMute(); render();
   renderTblDays(); renderTable(); syncNative();
-  tick(); setInterval(tick,1000);
+  tick(); setInterval(tick,1000); startSplash();
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden) tick(); });
 })();
 </script>
