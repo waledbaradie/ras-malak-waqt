@@ -298,7 +298,7 @@ let appts=[], snoozes=[], queue=[], live=[], previewTimer=null;
 let ring={apt:null,timer:null};
 let settings={accent:'#22d3ee',dark:true,volume:70,tone:'bell',muted:false};
 let selDays=new Set([new Date().getDay()]), selColor=COLORS[0], tblDay=new Date().getDay();
-let entryMode='weekly';
+let entryMode='weekly', delPending=null, delTimer=null, clearPending=false, clearTimer=null;
 
 /* ---------- الصوت ---------- */
 let AC=null;
@@ -627,8 +627,13 @@ $('#list').addEventListener('click',e=>{
   const a=appts.find(x=>x.id===b.dataset.id); if(!a) return;
   const act=b.dataset.act;
   if(act==='del'){
-    if(confirm('حذف الموعد: "'+a.title+'" ؟')){
-      appts=appts.filter(x=>x!==a); save(); render(); toast('تم حذف الموعد');
+    if(delPending===a.id){
+      clearTimeout(delTimer); delPending=null;
+      appts=appts.filter(x=>x!==a); save(); render(); toast('🗑 تم حذف الموعد');
+    } else {
+      delPending=a.id; clearTimeout(delTimer);
+      delTimer=setTimeout(()=>{ delPending=null; },3000);
+      toast('اضغط 🗑 مرة أخرى لتأكيد الحذف');
     }
   } else if(act==='toggle'){
     a.enabled=!a.enabled; save(); render();
@@ -675,8 +680,14 @@ $('#vol').addEventListener('input',e=>{
 $('#notifBtn').addEventListener('click',askNotif);
 $('#notifBtn2').addEventListener('click',askNotif);
 $('#clearAll').addEventListener('click',()=>{
-  if(appts.length && confirm('حذف كل المواعيد نهائيًا؟')){
+  if(!appts.length) return;
+  if(clearPending){
+    clearTimeout(clearTimer); clearPending=false;
     appts=[]; save(); render(); toast('تم حذف كل المواعيد');
+  } else {
+    clearPending=true; clearTimeout(clearTimer);
+    clearTimer=setTimeout(()=>{ clearPending=false; },3000);
+    toast('اضغط «حذف كل المواعيد» مرة أخرى للتأكيد');
   }
 });
 document.addEventListener('click',()=>{ if(!AC) ac(); },{once:true});
